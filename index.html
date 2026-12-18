@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Алиса</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/exporters/STLExporter.js"></script>
+    <style>
+        body { 
+            font-family: Arial, sans-serif; 
+            background: #1e1e1e; 
+            color: white; 
+            padding: 20px;
+            max-width: 600px;
+            margin: 0 auto;
+        }
+        h1 { text-align: center; color: #00d4ff; }
+        .chat-box {
+            background: #2d2d2d;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 20px;
+            min-height: 300px;
+            max-height: 500px;
+            overflow-y: auto;
+        }
+        .message {
+            margin: 10px 0;
+            padding: 10px;
+            border-radius: 8px;
+        }
+        .user { background: #007bff; text-align: right; }
+        .bot { background: #444; }
+        .progress-container {
+            background: #555;
+            border-radius: 5px;
+            margin: 10px 0;
+            overflow: hidden;
+        }
+        .progress-bar {
+            height: 20px;
+            background: linear-gradient(90deg, #00d4ff, #00ff88);
+            width: 0%;
+            transition: width 0.3s;
+            text-align: center;
+            line-height: 20px;
+            color: black;
+            font-weight: bold;
+        }
+        input {
+            width: 100%;
+            padding: 15px;
+            font-size: 16px;
+            border: 2px solid #00d4ff;
+            border-radius: 8px;
+            background: #2d2d2d;
+            color: white;
+            box-sizing: border-box;
+        }
+        button {
+            width: 100%;
+            padding: 15px;
+            margin-top: 10px;
+            font-size: 18px;
+            background: #00d4ff;
+            color: black;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        button:active { opacity: 0.8; }
+        .download-btn {
+            background: #00ff88;
+            margin-top: 5px;
+        }
+        .history {
+            margin-top: 20px;
+            padding: 15px;
+            background: #2d2d2d;
+            border-radius: 10px;
+        }
+        .history h3 {
+            color: #00d4ff;
+            margin-top: 0;
+        }
+        .history-item {
+            padding: 10px;
+            margin: 5px 0;
+            background: #444;
+            border-radius: 5px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .hint {
+            font-size: 12px;
+            color: #888;
+            margin-top: 10px;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+    <h1>🤖 3D Алиса</h1>
+    
+    <div class="chat-box" id="chatBox">
+        <div class="message bot">Привет! Напиши, что создать: "куб", "сфера", "цилиндр". Можно добавить размер: "куб 20"</div>
+    </div>
+    
+    <input type="text" id="userInput" placeholder="Напиши команду..." onkeypress="if(event.key==='Enter')sendMessage()">
+    <button onclick="sendMessage()">Отправить</button>
+    
+    <div class="hint">Примеры: куб, сфера 15, цилиндр 10 30</div>
+
+    <div class="history" id="historySection" style="display:none;">
+        <h3>📁 Созданные модели</h3>
+        <div id="historyList"></div>
+    </div>
+
+    <script>
+        let models = JSON.parse(localStorage.getItem('3d_models') || '[]');
+        updateHistory();
+
+        function sendMessage() {
+            const input = document.getElementById('userInput');
+            const text = input.value.trim().toLowerCase();
+            if (!text) return;
+
+            addMessage(text, 'user');
+            input.value = '';
+
+            setTimeout(() => processCommand(text), 500);
+        }
+
+        function addMessage(text, type) {
+            const chatBox = document.getElementById('chatBox');
+            const msg = document.createElement('div');
+            msg.className = 'message ' + type;
+            msg.textContent = text;
+            chatBox.appendChild(msg);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function addProgress() {
+            const chatBox = document.getElementById('chatBox');
+            const progressDiv = document.createElement('div');
+            progressDiv.className = 'message bot';
+            progressDiv.innerHTML = `
+                <div>Создаю модель...</div>
+                <div class="progress-container">
+                    <div class="progress-bar" id="progressBar">0%</div>
+                </div>
+            `;
+            chatBox.appendChild(progressDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+            return progressDiv;
+        }
+
+        function updateProgress(percent) {
+            const bar = document.getElementById('progressBar');
+            if (bar) {
+                bar.style.width = percent + '%';
+                bar.textContent = percent + '%';
+            }
+        }
+
+        function processCommand(text) {
+            const parts = text.split(' ');
+            const command = parts[0];
+            const size1 = parseFloat(parts[1]) || 10;
+            const size2 = parseFloat(parts[2]) || size1;
+
+            let geometry;
+            let responseText = '';
+
+            if (command === 'куб' || command === 'cube') {
+                geometry = new THREE.BoxGeometry(size1, size1, size1);
+                responseText = `Создаю куб размером ${size1}x${size1}x${size1} мм`;
+            } else if (command === 'сфера' || command === 'sphere') {
+                geometry = new THREE.SphereGeometry(size1, 32, 32);
+                responseText = `Создаю сферу радиусом ${size1} мм`;
+            } else if (command === 'цилиндр' || command === 'cylinder') {
+                geometry = new THREE.CylinderGeometry(size1, size1, size2, 32);
+                responseText = `Создаю цилиндр: радиус ${size1} мм, высота ${size2} мм`;
+            } else {
+                responseText = 'Не понимаю команду. Попробуй: куб, сфера, цилиндр';
+                addMessage(responseText, 'bot');
+                return;
+            }
+
+            addMessage(responseText, 'bot');
+            
+            const progressDiv = addProgress();
+            
+            // Имитация прогресса (в реальности генерация происходит быстро)
+            let progress = 0;
+            const interval = setInterval(() => {
+                progress += 10;
+                updateProgress(progress);
+                
+                if (progress >= 100) {
+                    clearInterval(interval);
+                    setTimeout(() => {
+                        progressDiv.remove();
+                        createSTLWithLink(geometry, command, size1, size2);
+                    }, 300);
+                }
+            }, 100);
+        }
+
+        function createSTLWithLink(geometry, name, size1, size2) {
+            const mesh = new THREE.Mesh(geometry);
+            const exporter = new THREE.STLExporter();
+            const stlString = exporter.parse(mesh);
+
+            const blob = new Blob([stlString], { type: 'application/octet-stream' });
+            const url = URL.createObjectURL(blob);
+            
+            const timestamp = new Date().toLocaleTimeString('ru-RU');
+            const fileName = `${name}_${size1}${size2 !== size1 ? '_' + size2 : ''}_${Date.now()}.stl`;
+            
+            // Сохраняем в историю
+            const modelData = {
+                name: fileName,
+                url: url,
+                time: timestamp,
+                command: `${name} ${size1}${size2 !== size1 ? ' ' + size2 : ''}`
+            };
+            models.unshift(modelData);
+            localStorage.setItem('3d_models', JSON.stringify(models));
+            updateHistory();
+
+            addMessage(`✅ Модель готова!`, 'bot');
+            
+            // Добавляем кнопку скачать
+            const chatBox = document.getElementById('chatBox');
+            const downloadDiv = document.createElement('div');
+            downloadDiv.className = 'message bot';
+            downloadDiv.innerHTML = `
+                <div>${fileName}</div>
+                <button class="download-btn" onclick="downloadFile('${url}', '${fileName}')">📥 Скачать STL</button>
+            `;
+            chatBox.appendChild(downloadDiv);
+            chatBox.scrollTop = chatBox.scrollHeight;
+        }
+
+        function downloadFile(url, filename) {
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = filename;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        function updateHistory() {
+            const historySection = document.getElementById('historySection');
+            const historyList = document.getElementById('historyList');
+            
+            if (models.length === 0) {
+                historySection.style.display = 'none';
+                return;
+            }
+            
+            historySection.style.display = 'block';
+            historyList.innerHTML = '';
+            
+            models.forEach((model, index) => {
+                const item = document.createElement('div');
+                item.className = 'history-item';
+                item.innerHTML = `
+                    <div>
+                        <strong>${model.command}</strong><br>
+                        <small>${model.time}</small>
+                    </div>
+                    <button class="download-btn" style="width:auto; padding:8px 15px; margin:0;" onclick="downloadFile('${model.url}', '${model.name}')">📥</button>
+                `;
+                historyList.appendChild(item);
+            });
+        }
+    </script>
+</body>
+</html>
